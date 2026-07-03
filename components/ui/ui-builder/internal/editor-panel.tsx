@@ -8,7 +8,7 @@ import React, {
 } from "react";
 import { Plus, Crosshair, ZoomIn, ZoomOut, MousePointer } from "lucide-react";
 import { countLayers, useLayerStore } from "@/lib/ui-builder/store/layer-store";
-import { ComponentLayer } from "@/components/ui/ui-builder/types";
+import type { ComponentLayer, Variable, FunctionRegistry } from "@/components/ui/ui-builder/types";
 import {
   TransformWrapper,
   TransformComponent,
@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { ResizableWrapper } from "@/components/ui/ui-builder/internal/canvas/resizable-wrapper";
 import AutoFrame from "@/components/ui/ui-builder/internal/canvas/auto-frame";
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
+import { LayerContextMenuPortal } from "@/components/ui/ui-builder/internal/components/layer-context-menu-portal";
 
 // Static style objects to prevent recreation on every render
 const WRAPPER_STYLE = {
@@ -141,23 +142,14 @@ const EditorPanel: React.FC<EditorPanelProps> = ({ className }) => {
     selectLayer,
     selectedLayerId,
     findLayerById,
-    duplicateLayer,
-    removeLayer,
     selectedPageId,
+    variables,
   } = useLayerStore();
   const previewMode = useEditorStore((state) => state.previewMode);
   const componentRegistry = useEditorStore((state) => state.registry);
+  const functionRegistry = useEditorStore((state) => state.functionRegistry);
   const selectedLayer = findLayerById(selectedLayerId) as ComponentLayer;
   const selectedPage = findLayerById(selectedPageId) as ComponentLayer;
-  const isLayerAPage = useLayerStore((state) =>
-    state.isLayerAPage(selectedLayerId || "")
-  );
-  const allowPagesCreation = useEditorStore(
-    (state) => state.allowPagesCreation
-  );
-  const allowPagesDeletion = useEditorStore(
-    (state) => state.allowPagesDeletion
-  );
 
   const onSelectElement = useCallback(
     (layerId: string) => {
@@ -165,18 +157,6 @@ const EditorPanel: React.FC<EditorPanelProps> = ({ className }) => {
     },
     [selectLayer]
   );
-
-  const handleDeleteLayer = useCallback(() => {
-    if (selectedLayer && !isLayerAPage) {
-      removeLayer(selectedLayer.id);
-    }
-  }, [selectedLayer, removeLayer, isLayerAPage]);
-
-  const handleDuplicateLayer = useCallback(() => {
-    if (selectedLayer && !isLayerAPage) {
-      duplicateLayer(selectedLayer.id);
-    }
-  }, [selectedLayer, duplicateLayer, isLayerAPage]);
 
   return (
     <DndContextProvider>
@@ -186,15 +166,12 @@ const EditorPanel: React.FC<EditorPanelProps> = ({ className }) => {
         selectedPageId={selectedPageId}
         selectedLayer={selectedLayer}
         selectedPage={selectedPage}
-        isLayerAPage={isLayerAPage}
-        allowPagesCreation={allowPagesCreation}
-        allowPagesDeletion={allowPagesDeletion}
         previewMode={previewMode}
         componentRegistry={componentRegistry}
+        variables={variables}
+        functionRegistry={functionRegistry}
         autoZoomToSelected={false}
         onSelectElement={onSelectElement}
-        handleDeleteLayer={handleDeleteLayer}
-        handleDuplicateLayer={handleDuplicateLayer}
       />
     </DndContextProvider>
   );
@@ -208,15 +185,12 @@ interface EditorPanelContentProps {
   selectedPageId: string;
   selectedLayer: ComponentLayer;
   selectedPage: ComponentLayer;
-  isLayerAPage: boolean;
-  allowPagesCreation: boolean;
-  allowPagesDeletion: boolean;
   previewMode: string;
   componentRegistry: any;
+  variables: Variable[];
+  functionRegistry: FunctionRegistry | undefined;
   autoZoomToSelected?: boolean;
   onSelectElement: (layerId: string) => void;
-  handleDeleteLayer: () => void;
-  handleDuplicateLayer: () => void;
 }
 
 // Inner component that can access ComponentDragContext
@@ -226,14 +200,12 @@ const EditorPanelContent: React.FC<EditorPanelContentProps> = ({
   selectedLayerId,
   selectedLayer,
   selectedPage,
-  allowPagesCreation,
-  allowPagesDeletion,
   previewMode,
   componentRegistry,
+  variables,
+  functionRegistry,
   autoZoomToSelected,
   onSelectElement,
-  handleDeleteLayer,
-  handleDuplicateLayer
 }) => {
   const { isDragging: isComponentDragging } = useComponentDragContext();
   const [resizing, setResizing] = useState(false);
@@ -267,19 +239,11 @@ const EditorPanelContent: React.FC<EditorPanelContentProps> = ({
       totalLayers: totalLayers,
       selectedLayer: selectedLayer,
       onSelectElement: onSelectElement,
-      handleDuplicateLayer: allowPagesCreation
-        ? handleDuplicateLayer
-        : undefined,
-      handleDeleteLayer: allowPagesDeletion ? handleDeleteLayer : undefined,
     }),
     [
       totalLayers,
       selectedLayer,
       onSelectElement,
-      handleDuplicateLayer,
-      handleDeleteLayer,
-      allowPagesCreation,
-      allowPagesDeletion,
     ]
   );
 
@@ -334,23 +298,55 @@ const EditorPanelContent: React.FC<EditorPanelContentProps> = ({
     className: "contents",
     page: selectedPage,
     editorConfig: editorConfig,
-    componentRegistry: componentRegistry
-  }), [selectedPage, editorConfig, componentRegistry]);
+    componentRegistry: componentRegistry,
+    variables: variables,
+    functionRegistry: functionRegistry,
+  }), [selectedPage, editorConfig, componentRegistry, variables, functionRegistry]);
+
+  const getPageTypeRenderer = useEditorStore((state) => state.getPageTypeRenderer);
+  const pageTypeRenderer = useMemo(
+    () => getPageTypeRenderer(selectedPage?.pageType ?? ""),
+    [getPageTypeRenderer, selectedPage?.pageType]
+  );
+
+  const pageTypeRendererProps = useMemo(() => {
+    if (!pageTypeRenderer) return null;
+    return {
+      page: selectedPage,
+      componentRegistry,
+      editorConfig,
+      variables,
+      functionRegistry,
+    };
+  }, [pageTypeRenderer, selectedPage, componentRegistry, editorConfig, variables, functionRegistry]);
 
   const renderer = useMemo(
-    () => (
-      <ResizableWrapper {...resizableProps}>
-        <div
-          id="editor-panel-content"
-          className={cn("overflow-visible ", widthClass)}
-        >
-          <AutoFrame {...autoFrameProps} ref={frameRef}>
-            <LayerRenderer {...layerRendererProps} />
-          </AutoFrame>
-        </div>
-      </ResizableWrapper>
-    ),
-    [resizableProps, widthClass, autoFrameProps, layerRendererProps]
+    () => {
+      // When skipAutoFrame is true, the custom renderer owns the full canvas area
+      if (pageTypeRenderer?.skipAutoFrame && pageTypeRendererProps) {
+        return pageTypeRenderer.renderEditorCanvas(pageTypeRendererProps);
+      }
+
+      // Default path: keep AutoFrame + ResizableWrapper
+      // Custom renderers that don't skipAutoFrame render inside the same AutoFrame chrome
+      const canvasContent = pageTypeRenderer && pageTypeRendererProps
+        ? <>{pageTypeRenderer.renderEditorCanvas(pageTypeRendererProps)}<LayerContextMenuPortal /></>
+        : <><LayerRenderer {...layerRendererProps} /><LayerContextMenuPortal /></>;
+
+      return (
+        <ResizableWrapper {...resizableProps}>
+          <div
+            id="editor-panel-content"
+            className={cn("overflow-visible ", widthClass)}
+          >
+            <AutoFrame {...autoFrameProps} ref={frameRef}>
+              {canvasContent}
+            </AutoFrame>
+          </div>
+        </ResizableWrapper>
+      );
+    },
+    [resizableProps, widthClass, autoFrameProps, layerRendererProps, pageTypeRenderer, pageTypeRendererProps]
   );
 
   
@@ -407,7 +403,7 @@ const EditorPanelContent: React.FC<EditorPanelContentProps> = ({
           </div>
         </TransformComponent>
       </TransformWrapper>
-      <AddComponentsPopover parentLayerId={selectedPageId}>
+      <AddComponentsPopover parentLayerId={selectedPageId} enableDragToCanvas>
         <Button
           variant="secondary"
           size="icon"

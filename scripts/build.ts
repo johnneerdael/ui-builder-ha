@@ -18,6 +18,16 @@ interface RegistryConfig {
     targetFunction?: (path: string) => string;
 }
 
+// Files to exclude from the core registry (they go in their own separate registries)
+const excludePatterns = [
+    'shadcn-component-definitions.ts',
+    'block-definitions.ts',
+    'react-email-component-definitions.ts',
+    'email-builder-utils.tsx',
+    'email-theme-config.ts',
+    'email-tailwind-theme-panel.tsx',
+];
+
 const registryConfigs: RegistryConfig[] = [
     {
         type: "registry:ui",
@@ -49,19 +59,35 @@ async function buildRegistry() {
     for (const config of registryConfigs) {
         const matchedFiles = await glob(config.path, { nodir: true });
         for (const file of matchedFiles) {
+            // Skip files that should be excluded from core registry
+            if (excludePatterns.some(pattern => file.includes(pattern))) {
+                console.log("Skipping file (in shadcn registry)", { file });
+                continue;
+            }
+            
             const content = await readFile(file, "utf-8");
             
-            // Only set target for registry:page and registry:file types
-            const needsTarget = config.type === "registry:page" || config.type === "registry:file";
-            const targetPath = needsTarget && config.targetFunction ? config.targetFunction(file) : undefined;
+            // Normalize path by stripping leading "./"
+            const normalizedPath = file.replace(/^\.\//, "");
             
-            console.log("Processing file", { file, type: config.type, ...(targetPath && { target: targetPath }) });
+            // Set target for all files to ensure correct placement on all platforms.
+            // The shadcn CLI's resolveNestedFilePath has a known bug on Windows (#8778)
+            // where backslash path separators cause files to be flattened to their
+            // base directory. Explicit targets bypass this logic entirely.
+            let targetPath: string | undefined;
+            if (config.targetFunction) {
+                targetPath = config.targetFunction(normalizedPath);
+            } else {
+                targetPath = normalizedPath;
+            }
+            
+            console.log("Processing file", { file: normalizedPath, type: config.type, target: targetPath });
 
             files.push({
-                path: file,
+                path: normalizedPath,
                 content,
                 type: config.type,
-                ...(targetPath && { target: targetPath }),
+                target: targetPath,
             });
         }
     }
@@ -128,7 +154,42 @@ function getDependencies(): string[] {
         "react-zoom-pan-pinch",
         "object-hash",
         "@floating-ui/react",
-        "react-resizable-panels@^2.0.0"
+        "react-resizable-panels",
+        "@tiptap/core@3.20.1",
+        "@tiptap/react@3.20.1",
+        "@tiptap/pm@3.20.1",
+        "@tiptap/starter-kit@3.20.1",
+        "@tiptap/extensions@3.20.1",
+        "@tiptap/markdown@3.20.1",
+        "@tiptap/extension-blockquote@3.20.1",
+        "@tiptap/extension-bold@3.20.1",
+        "@tiptap/extension-bubble-menu@3.20.1",
+        "@tiptap/extension-bullet-list@3.20.1",
+        "@tiptap/extension-code@3.20.1",
+        "@tiptap/extension-code-block@3.20.1",
+        "@tiptap/extension-code-block-lowlight@3.20.1",
+        "@tiptap/extension-color@3.20.1",
+        "@tiptap/extension-document@3.20.1",
+        "@tiptap/extension-dropcursor@3.20.1",
+        "@tiptap/extension-floating-menu@3.20.1",
+        "@tiptap/extension-gapcursor@3.20.1",
+        "@tiptap/extension-hard-break@3.20.1",
+        "@tiptap/extension-heading@3.20.1",
+        "@tiptap/extension-horizontal-rule@3.20.1",
+        "@tiptap/extension-image@3.20.1",
+        "@tiptap/extension-italic@3.20.1",
+        "@tiptap/extension-link@3.20.1",
+        "@tiptap/extension-list@3.20.1",
+        "@tiptap/extension-list-item@3.20.1",
+        "@tiptap/extension-list-keymap@3.20.1",
+        "@tiptap/extension-ordered-list@3.20.1",
+        "@tiptap/extension-paragraph@3.20.1",
+        "@tiptap/extension-strike@3.20.1",
+        "@tiptap/extension-table@3.20.1",
+        "@tiptap/extension-text@3.20.1",
+        "@tiptap/extension-text-style@3.20.1",
+        "@tiptap/extension-typography@3.20.1",
+        "@tiptap/extension-underline@3.20.1",
     ];
 }
 
@@ -149,6 +210,7 @@ function getRegistryDependencies(): string[] {
         "calendar",
         "card",
         "command",
+        "context-menu",
         "dropdown-menu",
         "scroll-area",
         "tabs",

@@ -4,6 +4,8 @@ import React from "react";
 import UIBuilder from "@/components/ui/ui-builder";
 import { complexComponentDefinitions } from "@/lib/ui-builder/registry/complex-component-definitions";
 import { primitiveComponentDefinitions } from "@/lib/ui-builder/registry/primitive-component-definitions";
+import { shadcnComponentDefinitions } from "@/lib/ui-builder/registry/shadcn-component-definitions";
+import { blockDefinitions } from "@/lib/ui-builder/registry/block-definitions";
 
 /**
  * Smoke test page with an empty builder (no initial layers).
@@ -30,7 +32,9 @@ export default function SmokeNewPage() {
         componentRegistry={{
           ...complexComponentDefinitions,
           ...primitiveComponentDefinitions,
+          ...shadcnComponentDefinitions,
         }}
+        blocks={blockDefinitions}
       />
     </main>
   );

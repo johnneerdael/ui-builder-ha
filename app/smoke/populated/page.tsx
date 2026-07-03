@@ -4,7 +4,9 @@ import React from "react";
 import UIBuilder from "@/components/ui/ui-builder";
 import { complexComponentDefinitions } from "@/lib/ui-builder/registry/complex-component-definitions";
 import { primitiveComponentDefinitions } from "@/lib/ui-builder/registry/primitive-component-definitions";
-import { Variable } from "@/components/ui/ui-builder/types";
+import { shadcnComponentDefinitions } from "@/lib/ui-builder/registry/shadcn-component-definitions";
+import { blockDefinitions } from "@/lib/ui-builder/registry/block-definitions";
+import type { Variable } from "@/components/ui/ui-builder/types";
 
 /**
  * Smoke test page with pre-populated layers and variables.
@@ -112,7 +114,9 @@ export default function SmokePopulatedPage() {
         componentRegistry={{
           ...complexComponentDefinitions,
           ...primitiveComponentDefinitions,
+          ...shadcnComponentDefinitions,
         }}
+        blocks={blockDefinitions}
       />
     </main>
   );

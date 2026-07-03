@@ -3,7 +3,7 @@ import React from "react";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import LayersPanel, { LayersTree } from "@/components/ui/ui-builder/internal/layers-panel";
 import { useLayerStore} from "@/lib/ui-builder/store/layer-store";
-import { ComponentLayer, RegistryEntry } from '@/components/ui/ui-builder/types';
+import type { ComponentLayer, RegistryEntry } from '@/components/ui/ui-builder/types';
 import { useEditorStore } from "@/lib/ui-builder/store/editor-store";
 import { z } from "zod";
 
@@ -198,6 +198,7 @@ describe("LayersPanel", () => {
     registry: mockEditorRegistry,
     initializeRegistry: mockInitializeRegistry,
     getComponentDefinition: mockGetComponentDefinition,
+    getFilteredRegistry: jest.fn().mockReturnValue(mockEditorRegistry),
     previewMode: 'responsive',
     setPreviewMode: jest.fn(),
   };
@@ -331,7 +332,14 @@ describe("LayersPanel", () => {
         mockTreeConfig.onChange(validNewLayers);
       });
       
-      expect(mockUpdateLayer).toHaveBeenCalledWith("page-1", {}, { children: validNewLayers[0].children });
+      expect(mockUpdateLayer).toHaveBeenCalledWith("page-1", {}, {
+        children: [
+          expect.objectContaining({
+            id: "layer-1",
+            type: "HeaderComponent",
+          }),
+        ],
+      });
       expect(consoleSpy).not.toHaveBeenCalled();
       
       consoleSpy.mockRestore();
@@ -449,6 +457,85 @@ describe("LayersPanel", () => {
       expect(mockUpdateLayer).toHaveBeenCalledWith("page-1", {}, { children: [] });
     });
 
+    it("preserves string children when persisting drag reorder changes", () => {
+      const pageWithTextChild: ComponentLayer = {
+        id: "text-page",
+        name: "Text Page",
+        type: "_page_",
+        props: {},
+        children: [
+          {
+            id: "sibling",
+            name: "Sibling",
+            type: "div",
+            props: {},
+            children: [],
+          },
+          {
+            id: "container",
+            name: "Container",
+            type: "div",
+            props: {},
+            children: [
+              {
+                id: "text-child",
+                name: "Text Child",
+                type: "span",
+                props: {},
+                children: "Preserved text",
+              },
+            ],
+          },
+        ],
+      };
+
+      const props = {
+        ...defaultTreeProps,
+        layers: [pageWithTextChild],
+        selectedPageId: "text-page",
+      };
+
+      render(<LayersTree {...props} />);
+
+      // Simulates he-tree processed node shape where string children become [] for traversal.
+      const processedTreeResult = [
+        {
+          ...pageWithTextChild,
+          children: [
+            {
+              ...(pageWithTextChild.children as ComponentLayer[])[1],
+              children: [
+                {
+                  ...((pageWithTextChild.children as ComponentLayer[])[1]
+                    ?.children as ComponentLayer[])[0],
+                  children: [],
+                },
+              ],
+            },
+            {
+              ...(pageWithTextChild.children as ComponentLayer[])[0],
+              children: [],
+            },
+          ],
+        },
+      ];
+
+      act(() => {
+        mockTreeConfig.onChange(processedTreeResult);
+      });
+
+      const updatedChildren = mockUpdateLayer.mock.calls[0]?.[2]?.children as
+        | ComponentLayer[]
+        | undefined;
+      expect(updatedChildren?.[0]?.id).toBe("container");
+      expect(updatedChildren?.[0]?.children).toEqual([
+        expect.objectContaining({
+          id: "text-child",
+          children: "Preserved text",
+        }),
+      ]);
+    });
+
     it("renders with empty layers array", () => {
       const emptyProps = {
         ...defaultTreeProps,
@@ -511,7 +598,7 @@ describe("LayersPanel", () => {
       render(<LayersTree {...defaultTreeProps} />);
       
       const mockStat = {
-        node: mockPageLayer.children[1], // Footer component with children
+        node: (mockPageLayer.children as ComponentLayer[])[1], // Footer component with children
         id: "layer-2"
       };
       
@@ -527,7 +614,7 @@ describe("LayersPanel", () => {
       render(<LayersTree {...defaultTreeProps} />);
       
       const mockStat = {
-        node: mockPageLayer.children[0], // Header component without children
+        node: (mockPageLayer.children as ComponentLayer[])[0], // Header component without children
         id: "layer-1"
       };
       
@@ -542,14 +629,53 @@ describe("LayersPanel", () => {
       render(<LayersTree {...defaultTreeProps} />);
       
       // Test with layer that has children (Footer component has children)
-      const droppableLayer = { node: mockPageLayer.children[1] };
+      const droppableLayer = { node: (mockPageLayer.children as ComponentLayer[])[1] };
       const canDrop1 = mockTreeConfig.canDrop(droppableLayer);
       expect(canDrop1).toBe(true);
       
       // Test with layer that doesn't have children (Header component has empty children array)
-      const nonDroppableLayer = { node: mockPageLayer.children[0] };
+      const nonDroppableLayer = { node: (mockPageLayer.children as ComponentLayer[])[0] };
       const canDrop2 = mockTreeConfig.canDrop(nonDroppableLayer);
       expect(canDrop2).toBe(true); // Empty array is still considered as having children capability
+    });
+
+    it("does not allow dropping into text-only layers", () => {
+      const layerWithTextLeaf: ComponentLayer = {
+        id: "drop-page",
+        name: "Drop Page",
+        type: "_page_",
+        props: {},
+        children: [
+          {
+            id: "text-leaf",
+            name: "Text Leaf",
+            type: "span",
+            props: {},
+            children: "Only text",
+          },
+        ],
+      };
+
+      const props = {
+        ...defaultTreeProps,
+        layers: [layerWithTextLeaf],
+        selectedPageId: "drop-page",
+      };
+
+      render(<LayersTree {...props} />);
+
+      // Simulates processed node where text children became [].
+      const canDrop = mockTreeConfig.canDrop({
+        node: {
+          id: "text-leaf",
+          name: "Text Leaf",
+          type: "span",
+          props: {},
+          children: [],
+        },
+      });
+
+      expect(canDrop).toBe(false);
     });
   });
 

@@ -8,14 +8,15 @@ import React, {
 } from "react";
 import isDeepEqual from "fast-deep-equal";
 import { useLayerStore } from "@/lib/ui-builder/store/layer-store";
-import { ComponentLayer } from "@/components/ui/ui-builder/types";
+import type { ComponentLayer } from "@/components/ui/ui-builder/types";
+import { isVariableReference } from "@/lib/ui-builder/utils/variable-resolver";
 import { cn } from "@/lib/utils";
 import {
   findAllParentLayersRecursive,
   hasLayerChildren,
 } from "@/lib/ui-builder/store/layer-utils";
 import { Plus } from "lucide-react";
-import { useHeTree, Id } from "he-tree-react";
+import { useHeTree, type Id } from "he-tree-react";
 import {
   TreeRowNode,
   TreeRowPlaceholder,
@@ -36,8 +37,6 @@ const LayersPanel: React.FC<LayersPanelProps> = ({ className }) => {
     findLayerById,
     updateLayer,
     selectLayer,
-    removeLayer,
-    duplicateLayer,
   } = useLayerStore();
 
   const pageLayer = findLayerById(selectedPageId);
@@ -56,8 +55,6 @@ const LayersPanel: React.FC<LayersPanelProps> = ({ className }) => {
       selectedLayerId={selectedLayerId}
       updateLayer={updateLayer}
       selectLayer={selectLayer}
-      removeLayer={removeLayer}
-      duplicateLayer={duplicateLayer}
     />
   );
 };
@@ -73,9 +70,47 @@ interface LayersTreeProps {
     layerRest?: Partial<Omit<ComponentLayer, "props">>
   ) => void;
   selectLayer: (layerId: string) => void;
-  removeLayer: (layerId: string) => void;
-  duplicateLayer: (layerId: string) => void;
 }
+
+const findLayerByIdInTree = (
+  treeLayers: ComponentLayer[],
+  layerId: string
+): ComponentLayer | null => {
+  for (const layer of treeLayers) {
+    if (layer.id === layerId) {
+      return layer;
+    }
+    if (hasLayerChildren(layer)) {
+      const found = findLayerByIdInTree(layer.children, layerId);
+      if (found) {
+        return found;
+      }
+    }
+  }
+  return null;
+};
+
+const rebuildLayerFromOriginalTree = (
+  layer: ComponentLayer,
+  originalLayers: ComponentLayer[]
+): ComponentLayer => {
+  const originalLayer = findLayerByIdInTree(originalLayers, layer.id) || layer;
+
+  if (!hasLayerChildren(originalLayer)) {
+    return originalLayer;
+  }
+
+  const rebuiltChildren = hasLayerChildren(layer)
+    ? layer.children.map((child) =>
+        rebuildLayerFromOriginalTree(child, originalLayers)
+      )
+    : [];
+
+  return {
+    ...originalLayer,
+    children: rebuiltChildren,
+  };
+};
 
 export const LayersTree: React.FC<LayersTreeProps> = React.memo(
   ({
@@ -85,8 +120,6 @@ export const LayersTree: React.FC<LayersTreeProps> = React.memo(
     selectedLayerId,
     updateLayer,
     selectLayer,
-    removeLayer,
-    duplicateLayer,
   }) => {
     const [openIdsArray, setOpenIdsArray] = useState<Id[]>([]);
 
@@ -115,14 +148,19 @@ export const LayersTree: React.FC<LayersTreeProps> = React.memo(
             );
             return;
           }
+
+          const rebuiltPageLayer = rebuildLayerFromOriginalTree(
+            updatedPageLayer,
+            layers
+          );
           
-          const updatedChildren = hasLayerChildren(updatedPageLayer)
-            ? updatedPageLayer.children || []
+          const updatedChildren = hasLayerChildren(rebuiltPageLayer)
+            ? rebuiltPageLayer.children || []
             : [];
             
           // Only update if children actually changed
           const currentLayer = layers[0];
-          const currentChildren = hasLayerChildren(currentLayer) ? currentLayer.children || [] : [];
+          const currentChildren = currentLayer && hasLayerChildren(currentLayer) ? currentLayer.children || [] : [];
           
           if (!isDeepEqual(currentChildren, updatedChildren)) {
             updateLayer(selectedPageId, {}, { children: updatedChildren });
@@ -147,9 +185,11 @@ export const LayersTree: React.FC<LayersTreeProps> = React.memo(
     );
 
     const canNodeDrop = useCallback((layer: { node: ComponentLayer }) => {
-      const isDroppable = hasLayerChildren(layer.node);
+      const originalNode = findLayerByIdInTree(layers, String(layer.node.id));
+      const nodeToCheck = originalNode || layer.node;
+      const isDroppable = hasLayerChildren(nodeToCheck);
       return isDroppable;
-    }, []);
+    }, [layers]);
 
     const renderNode = useCallback(
       ({ stat, attrs, isPlaceholder }: any) => {
@@ -165,19 +205,7 @@ export const LayersTree: React.FC<LayersTreeProps> = React.memo(
           );
         }
         
-        // Find the original layer data (not processed) to preserve text children info
-        const findOriginalLayer = (layers: ComponentLayer[], id: string): ComponentLayer | null => {
-          for (const layer of layers) {
-            if (layer.id === id) return layer;
-            if (hasLayerChildren(layer)) {
-              const found = findOriginalLayer(layer.children, id);
-              if (found) return found;
-            }
-          }
-          return null;
-        };
-        
-        const originalNode = findOriginalLayer(layers, stat.node.id) || stat.node;
+        const originalNode = findLayerByIdInTree(layers, String(stat.node.id)) || stat.node;
         
         return (
           <TreeRowNode
@@ -191,9 +219,6 @@ export const LayersTree: React.FC<LayersTreeProps> = React.memo(
             level={stat.level}
             selectedLayerId={selectedLayerId}
             selectLayer={selectLayer}
-            removeLayer={removeLayer}
-            duplicateLayer={duplicateLayer}
-            updateLayer={updateLayer}
           />
         );
       },
@@ -201,9 +226,6 @@ export const LayersTree: React.FC<LayersTreeProps> = React.memo(
         handleNodeToggle,
         selectedLayerId,
         selectLayer,
-        removeLayer,
-        duplicateLayer,
-        updateLayer,
         layers,
       ]
     );
@@ -219,6 +241,10 @@ export const LayersTree: React.FC<LayersTreeProps> = React.memo(
         } else if (typeof layer.children === 'string') {
           // Convert string children to empty array for tree traversal
           // The actual text content is preserved in the original layer
+          processed.children = [];
+        } else if (isVariableReference(layer.children)) {
+          // Convert variable reference children to empty array for tree traversal
+          // The variable binding is preserved in the original layer
           processed.children = [];
         } else if (!layer.children) {
           // Ensure undefined/null children become empty arrays

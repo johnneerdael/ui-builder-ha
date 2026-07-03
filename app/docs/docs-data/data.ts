@@ -6,10 +6,13 @@ import { CUSTOM_COMPONENTS_LAYER } from "@/app/docs/docs-data/docs-page-layers/c
 import { PANEL_CONFIGURATION_LAYER } from "@/app/docs/docs-data/docs-page-layers/panel-configuration";
 import { VARIABLES_LAYER } from "@/app/docs/docs-data/docs-page-layers/variables";
 import { VARIABLE_BINDING_LAYER } from "@/app/docs/docs-data/docs-page-layers/variable-binding";
+import { FUNCTION_REGISTRY_LAYER } from "@/app/docs/docs-data/docs-page-layers/function-registry";
 import { READ_ONLY_MODE_LAYER } from "@/app/docs/docs-data/docs-page-layers/read-only-mode";
 import { LAYER_STRUCTURE_LAYER } from "@/app/docs/docs-data/docs-page-layers/layer-structure";
 import { PERSISTENCE_LAYER } from "@/app/docs/docs-data/docs-page-layers/persistence";
 import { RENDERING_PAGES_LAYER } from "@/app/docs/docs-data/docs-page-layers/rendering-pages";
+import { SHADCN_REGISTRY_LAYER } from "@/app/docs/docs-data/docs-page-layers/shadcn-registry";
+import { PAGE_TYPE_RENDERERS_LAYER } from "@/app/docs/docs-data/docs-page-layers/page-type-renderers";
 
 export const DOCS_PAGES = [
     // Core
@@ -18,6 +21,7 @@ export const DOCS_PAGES = [
     
     // Component System
     COMPONENT_REGISTRY_LAYER,
+    SHADCN_REGISTRY_LAYER,
     CUSTOM_COMPONENTS_LAYER,
     FIELD_OVERRIDES_LAYER,
     PANEL_CONFIGURATION_LAYER,
@@ -25,6 +29,7 @@ export const DOCS_PAGES = [
     // Data & Variables
     VARIABLES_LAYER,
     VARIABLE_BINDING_LAYER,
+    FUNCTION_REGISTRY_LAYER,
     READ_ONLY_MODE_LAYER,
     
     // Layout & Persistence
@@ -33,6 +38,7 @@ export const DOCS_PAGES = [
     
     // Rendering
     RENDERING_PAGES_LAYER,
+    PAGE_TYPE_RENDERERS_LAYER,
 
 ] as const;
 
@@ -71,6 +77,10 @@ export const MENU_DATA: DocPageNavItem[] = [
                 url: "/docs/component-registry",
             },
             {
+                title: "Shadcn Registry",
+                url: "/docs/shadcn-registry",
+            },
+            {
                 title: "Custom Components",
                 url: "/docs/custom-components",
             },
@@ -94,6 +104,10 @@ export const MENU_DATA: DocPageNavItem[] = [
             {
                 title: "Variable Binding",
                 url: "/docs/variable-binding",
+            },
+            {
+                title: "Function Registry",
+                url: "/docs/function-registry",
             },
             {
                 title: "Editing Restrictions",
@@ -120,6 +134,10 @@ export const MENU_DATA: DocPageNavItem[] = [
             {
                 title: "Rendering Pages",
                 url: "/docs/rendering-pages",
+            },
+            {
+                title: "Page Type Renderers",
+                url: "/docs/page-type-renderers",
             },
         ],
     }

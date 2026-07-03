@@ -11,8 +11,8 @@ import UIBuilder, {
 } from "@/components/ui/ui-builder";
 import { complexComponentDefinitions } from "@/lib/ui-builder/registry/complex-component-definitions";
 import { primitiveComponentDefinitions } from "@/lib/ui-builder/registry/primitive-component-definitions";
-import { Variable } from '@/components/ui/ui-builder/types';
-import { ComponentLayer } from "@/components/ui/ui-builder/types";
+import type { Variable } from '@/components/ui/ui-builder/types';
+import type { ComponentLayer } from "@/components/ui/ui-builder/types";
 import React from "react";
 
 const componentRegistry = {
@@ -272,6 +272,21 @@ describe("UIBuilder Component", () => {
     const componentEditor = await screen.findByTestId("component-editor");
     expect(componentEditor).toBeInTheDocument();
   });
+
+  it("UIBuilder: hides TailwindThemePanel when tailwindThemePanel is false", async () => {
+    const user = userEvent.setup();
+    render(
+      <UIBuilder
+        componentRegistry={componentRegistry}
+        tailwindThemePanel={false}
+      />
+    );
+
+    await screen.findByTestId("component-editor");
+    await user.click(screen.getByRole("tab", { name: "Appearance" }));
+    expect(screen.queryByTestId("tailwind-theme-panel")).not.toBeInTheDocument();
+  });
+
 });
 
 describe("PageConfigPanel Component", () => {
@@ -454,6 +469,21 @@ describe("Exported Functions", () => {
     expect(result.data?.title).toBe("Data");
   });
 
+  it("defaultConfigTabsContent: omits TailwindThemePanel when override is false", () => {
+    const result = defaultConfigTabsContent(false);
+    render(<>{result.appearance?.content}</>);
+    expect(screen.queryByTestId("tailwind-theme-panel")).not.toBeInTheDocument();
+  });
+
+  it("defaultConfigTabsContent: renders custom Tailwind panel override", () => {
+    const result = defaultConfigTabsContent(
+      <div data-testid="custom-default-tailwind-panel">Custom Panel</div>
+    );
+    render(<>{result.appearance?.content}</>);
+    expect(screen.getByTestId("custom-default-tailwind-panel")).toBeInTheDocument();
+    expect(screen.queryByTestId("tailwind-theme-panel")).not.toBeInTheDocument();
+  });
+
   it("getDefaultPanelConfigValues: returns default panel configuration", () => {
     const mockTabsContent = {
       layers: { title: "Test Layers", content: <div>Test</div> },
@@ -557,7 +587,7 @@ describe("Mobile Panel Selection", () => {
         button.textContent?.includes("Props")
       );
       
-      if (panelButtons.length > 0) {
+      if (panelButtons.length > 0 && panelButtons[0]) {
         fireEvent.click(panelButtons[0]);
       }
     });

@@ -21,17 +21,23 @@ import { Button } from "@/components/ui/button";
 import { useLayerStore } from "@/lib/ui-builder/store/layer-store";
 import { useStore } from "@/hooks/use-store";
 import { useEditorStore } from "@/lib/ui-builder/store/editor-store";
-import {
+import type {
   ComponentRegistry,
   ComponentLayer,
   Variable,
   LayerChangeHandler,
-  VariableChangeHandler
+  VariableChangeHandler,
+  BlockRegistry,
+  FunctionRegistry,
+  PageTypeRenderers,
+  PageTypeCodeGenerators,
+  TailwindThemePanelOverride,
 } from "@/components/ui/ui-builder/types";
 import { TailwindThemePanel } from "@/components/ui/ui-builder/internal/tailwind-theme-panel";
 import { ConfigPanel } from "@/components/ui/ui-builder/internal/config-panel";
 import { VariablesPanel } from "@/components/ui/ui-builder/internal/variables-panel";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { Toaster } from "@/components/ui/sonner";
 
 /**
  * TabsContentConfig defines the structure for the content of the page config panel tabs.
@@ -77,6 +83,28 @@ interface UIBuilderBaseProps<TRegistry extends ComponentRegistry = ComponentRegi
   allowVariableEditing?: boolean;
   allowPagesCreation?: boolean;
   allowPagesDeletion?: boolean;
+  /** Optional block registry for the Blocks tab in the add component popover */
+  blocks?: BlockRegistry;
+  /** Optional function registry for bindable event handlers (onClick, onSubmit, etc.) */
+  functionRegistry?: FunctionRegistry;
+  /**
+   * Optional map of page type key → PageTypeRenderer config.
+   * When provided, UIBuilder shows a page type selector when creating new pages,
+   * and uses the matching renderer's renderEditorCanvas for pages of that type.
+   */
+  pageTypeRenderers?: PageTypeRenderers;
+  /**
+   * Optional map of page type key → PageTypeCodeGenerator.
+   * When provided, replaces the default React code tab in the code panel for pages of that type.
+   */
+  pageTypeCodeGenerators?: PageTypeCodeGenerators;
+  /**
+   * Overrides Tailwind theme panel content in the default Appearance tab.
+   * - undefined: render the built-in TailwindThemePanel
+   * - false: hide the Tailwind theme panel
+   * - ReactNode: render custom content instead of the built-in panel
+   */
+  tailwindThemePanel?: TailwindThemePanelOverride;
 }
 
 /**
@@ -132,6 +160,11 @@ const UIBuilder = <TRegistry extends ComponentRegistry = ComponentRegistry>({
   navLeftChildren,
   navRightChildren,
   showExport = true,
+  blocks,
+  functionRegistry,
+  pageTypeRenderers,
+  pageTypeCodeGenerators,
+  tailwindThemePanel,
 }: UIBuilderProps<TRegistry>) => {
   const layerStore = useStore(useLayerStore, (state) => state);
   const editorStore = useStore(useEditorStore, (state) => state);
@@ -139,7 +172,10 @@ const UIBuilder = <TRegistry extends ComponentRegistry = ComponentRegistry>({
   const [editorStoreInitialized, setEditorStoreInitialized] = useState(false);
   const [layerStoreInitialized, setLayerStoreInitialized] = useState(false);
 
-  const memoizedDefaultTabsContent = useMemo(() => defaultConfigTabsContent(), []);
+  const memoizedDefaultTabsContent = useMemo(
+    () => defaultConfigTabsContent(tailwindThemePanel),
+    [tailwindThemePanel]
+  );
 
   const currentPanelConfig = useMemo(() => {
     const effectiveTabsContent = userPanelConfig?.pageConfigPanelTabsContent || memoizedDefaultTabsContent;
@@ -156,7 +192,12 @@ const UIBuilder = <TRegistry extends ComponentRegistry = ComponentRegistry>({
   // Effect 1: Initialize Editor Store with registry and page form props
   useEffect(() => {
     if (editorStore && componentRegistry && !editorStoreInitialized) {
-      editorStore.initialize(componentRegistry, persistLayerStore, allowPagesCreation, allowPagesDeletion, allowVariableEditing);
+      editorStore.initialize(componentRegistry, persistLayerStore, allowPagesCreation, allowPagesDeletion, allowVariableEditing, {
+        blocks,
+        functionRegistry,
+        pageTypeRenderers,
+        pageTypeCodeGenerators,
+      });
       setEditorStoreInitialized(true);
     }
   }, [
@@ -167,6 +208,10 @@ const UIBuilder = <TRegistry extends ComponentRegistry = ComponentRegistry>({
     allowPagesCreation,
     allowPagesDeletion,
     allowVariableEditing,
+    blocks,
+    functionRegistry,
+    pageTypeRenderers,
+    pageTypeCodeGenerators,
   ]);
 
   // Effect 2: Conditionally initialize Layer Store *after* Editor Store is initialized
@@ -220,7 +265,8 @@ const UIBuilder = <TRegistry extends ComponentRegistry = ComponentRegistry>({
       disableTransitionOnChange
     >
       <TooltipProvider>
-      {layout}
+        {layout}
+        <Toaster position="bottom-right" />
       </TooltipProvider>
     </ThemeProvider>
   );
@@ -266,12 +312,12 @@ function MainLayout({ panelConfig }: { panelConfig: PanelConfig }) {
   // Update selected panel when panels change
   useEffect(() => {
     const editorPanel = mainPanels.find(panel => panel.title === "UI Editor");
-    const currentPanel = mainPanels.find(panel => panel.title === selectedPanel.title);
+    const currentPanel = mainPanels.find(panel => panel.title === selectedPanel?.title);
     
     if (!currentPanel) {
       setSelectedPanel(editorPanel || mainPanels[0]);
     }
-  }, [mainPanels, selectedPanel.title]);
+  }, [mainPanels, selectedPanel?.title]);
 
   const handlePanelClickById = useCallback((e: React.MouseEvent<HTMLButtonElement>) => {
     const panelIndex = parseInt(e.currentTarget.dataset.panelIndex || "0");
@@ -306,14 +352,14 @@ function MainLayout({ panelConfig }: { panelConfig: PanelConfig }) {
       </div>
       {/* Mobile Layout */}
       <div className="flex size-full flex-col md:hidden overflow-hidden ">
-        {selectedPanel.content}
+        {selectedPanel?.content}
         <div className="absolute bottom-4 left-4 right-4 z-50">
           <div className="flex justify-center rounded-full bg-primary p-2 shadow-lg">
             {mainPanels.map((panel, index) => (
               <Button
                 key={panel.title}
                 variant={
-                  selectedPanel.title !== panel.title ? "default" : "secondary"
+                  selectedPanel?.title !== panel.title ? "default" : "secondary"
                 }
                 size="sm"
                 className="flex-1"
@@ -382,13 +428,33 @@ export function PageConfigPanel({
  * @param {boolean} editVariables - Whether to allow editing variables.
  * @returns {TabsContentConfig} The default tabs content configuration.
  */
-export function defaultConfigTabsContent() {
+function getTailwindThemePanelContent(
+  tailwindThemePanel?: TailwindThemePanelOverride
+) {
+  if (tailwindThemePanel === false) {
+    return null;
+  }
+
+  if (tailwindThemePanel !== undefined) {
+    return tailwindThemePanel;
+  }
+
+  return <TailwindThemePanel />;
+}
+
+export function defaultConfigTabsContent(
+  tailwindThemePanel?: TailwindThemePanelOverride
+) {
+  const tailwindThemePanelContent = getTailwindThemePanelContent(
+    tailwindThemePanel
+  );
+
   return {
     layers: { title: "Layers", content: <LayersPanel /> },
     appearance: { title: "Appearance", content: (
       <div className="py-2 px-4 gap-2 flex flex-col overflow-y-auto overflow-x-auto">
         <ConfigPanel />
-        <TailwindThemePanel />
+        {tailwindThemePanelContent}
         </div>
       ),
     },

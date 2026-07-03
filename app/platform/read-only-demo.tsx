@@ -4,7 +4,9 @@ import React, { useState } from "react";
 import UIBuilder from "@/components/ui/ui-builder";
 import { complexComponentDefinitions } from "@/lib/ui-builder/registry/complex-component-definitions";
 import { primitiveComponentDefinitions } from "@/lib/ui-builder/registry/primitive-component-definitions";
-import { ComponentLayer, Variable } from '@/components/ui/ui-builder/types';
+import { shadcnComponentDefinitions } from "@/lib/ui-builder/registry/shadcn-component-definitions";
+import { blockDefinitions } from "@/lib/ui-builder/registry/block-definitions";
+import type { ComponentLayer, Variable } from '@/components/ui/ui-builder/types';
 import { Button } from "@/components/ui/button";
 
 // Sample template for read-only demonstrations
@@ -29,20 +31,18 @@ const sampleTemplate: ComponentLayer[] = [{
           "type": "span",
           "name": "Main Title",
           "props": {
-            "className": "text-4xl font-bold text-gray-900 block mb-4",
-            "children": { __variableRef: "pageTitle" }
+            "className": "text-4xl font-bold text-gray-900 block mb-4"
           },
-          "children": []
+          "children": { __variableRef: "pageTitle" }
         },
         {
           "id": "subtitle",
           "type": "span",
           "name": "Subtitle",
           "props": {
-            "className": "text-lg text-gray-600 block",
-            "children": { __variableRef: "pageSubtitle" }
+            "className": "text-lg text-gray-600 block"
           },
-          "children": []
+          "children": { __variableRef: "pageSubtitle" }
         }
       ]
     },
@@ -78,10 +78,8 @@ const sampleTemplate: ComponentLayer[] = [{
                       "type": "span",
                       "id": "info-title-text",
                       "name": "Title Text",
-                      "props": {
-                        "children": { __variableRef: "cardTitle" }
-                      },
-                      "children": []
+                      "props": {},
+                      "children": { __variableRef: "cardTitle" }
                     }
                   ]
                 }
@@ -97,10 +95,8 @@ const sampleTemplate: ComponentLayer[] = [{
                   "type": "span",
                   "id": "info-content-text",
                   "name": "Content Text",
-                  "props": {
-                    "children": { __variableRef: "cardContent" }
-                  },
-                  "children": []
+                  "props": {},
+                  "children": { __variableRef: "cardContent" }
                 }
               ]
             }
@@ -158,10 +154,8 @@ const sampleTemplate: ComponentLayer[] = [{
                       "type": "span",
                       "id": "primary-btn-text",
                       "name": "Primary Button Text",
-                      "props": {
-                        "children": { __variableRef: "primaryButtonText" }
-                      },
-                      "children": []
+                      "props": {},
+                      "children": { __variableRef: "primaryButtonText" }
                     }
                   ]
                 },
@@ -178,10 +172,8 @@ const sampleTemplate: ComponentLayer[] = [{
                       "type": "span",
                       "id": "secondary-btn-text",
                       "name": "Secondary Button Text",
-                      "props": {
-                        "children": { __variableRef: "secondaryButtonText" }
-                      },
-                      "children": []
+                      "props": {},
+                      "children": { __variableRef: "secondaryButtonText" }
                     }
                   ]
                 }
@@ -307,7 +299,9 @@ export const ReadOnlyDemo = () => {
           componentRegistry={{
             ...complexComponentDefinitions,
             ...primitiveComponentDefinitions,
+            ...shadcnComponentDefinitions,
           }}
+          blocks={blockDefinitions}
           allowVariableEditing={currentConfig.allowVariableEditing}
           allowPagesCreation={currentConfig.allowPagesCreation}
           allowPagesDeletion={currentConfig.allowPagesDeletion}

@@ -1,18 +1,33 @@
-import { ComponentRegistry } from '@/components/ui/ui-builder/types';
+/**
+ * Complex Component Definitions
+ * 
+ * This file provides the core component definitions for the UI Builder.
+ * It includes custom UI Builder components plus essential shadcn components.
+ * 
+ * For the complete set of 54 shadcn components, import from:
+ * - shadcnComponentDefinitions from './shadcn-component-definitions'
+ * 
+ * For blocks:
+ * - blockDefinitions from './block-definitions'
+ */
+
+import type { ComponentRegistry, ComponentLayer } from '@/components/ui/ui-builder/types';
 import { z } from 'zod';
+import { customComponentDefinitions } from '@/lib/ui-builder/registry/custom-component-definitions';
+
+// Essential shadcn components for core UI Builder functionality
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Flexbox } from '@/components/ui/ui-builder/components/flexbox';
-import { Grid } from '@/components/ui/ui-builder/components/grid';
-import { CodePanel } from '@/components/ui/ui-builder/components/code-panel';
-import { Markdown } from "@/components/ui/ui-builder/components/markdown";
-import { Icon, iconNames } from "@/components/ui/ui-builder/components/icon";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 import { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
-import { classNameFieldOverrides, childrenFieldOverrides, iconNameFieldOverrides, commonFieldOverrides, childrenAsTipTapFieldOverrides } from "@/lib/ui-builder/registry/form-field-overrides";
-import { ComponentLayer } from '@/components/ui/ui-builder/types';
+import { commonFieldOverrides, classNameFieldOverrides, childrenFieldOverrides, functionPropFieldOverrides } from "@/lib/ui-builder/registry/form-field-overrides";
 
-export const complexComponentDefinitions: ComponentRegistry = {
+/**
+ * Essential shadcn component definitions.
+ * These are the minimum shadcn components needed for the UI Builder to function.
+ * For all 54 shadcn components, use shadcnComponentDefinitions instead.
+ */
+const essentialShadcnComponents: ComponentRegistry = {
     Button: {
         component: Button,
         schema: z.object({
@@ -20,28 +35,19 @@ export const complexComponentDefinitions: ComponentRegistry = {
             children: z.any().optional(),
             asChild: z.boolean().optional(),
             variant: z
-                .enum([
-                    "default",
-                    "destructive",
-                    "outline",
-                    "secondary",
-                    "ghost",
-                    "link",
-                ])
+                .enum(["default", "destructive", "outline", "secondary", "ghost", "link"])
                 .default("default"),
             size: z.enum(["default", "sm", "lg", "icon"]).default("default"),
+            onClick: z.any().optional(),
         }),
         from: "@/components/ui/button",
         defaultChildren: [
-            {
-                id: "button-text",
-                type: "span",
-                name: "span",
-                props: {},
-                children: "Button",
-            } satisfies ComponentLayer,
+            { id: "button-text", type: "span", name: "span", props: {}, children: "Button" } satisfies ComponentLayer,
         ],
-        fieldOverrides: commonFieldOverrides()
+        fieldOverrides: {
+            ...commonFieldOverrides(),
+            onClick: () => functionPropFieldOverrides('onClick'),
+        }
     },
     Badge: {
         component: Badge,
@@ -51,127 +57,17 @@ export const complexComponentDefinitions: ComponentRegistry = {
             variant: z
                 .enum(["default", "secondary", "destructive", "outline"])
                 .default("default"),
+            onClick: z.any().optional(),
         }),
         from: "@/components/ui/badge",
         defaultChildren: [
-            {
-                id: "badge-text",
-                type: "span",
-                name: "span",
-                props: {},
-                children: "Badge",
-            } satisfies ComponentLayer,
+            { id: "badge-text", type: "span", name: "span", props: {}, children: "Badge" } satisfies ComponentLayer,
         ],
-        fieldOverrides: commonFieldOverrides()
-    },
-    Flexbox: {
-        component: Flexbox,
-        schema: z.object({
-            className: z.string().optional(),
-            children: z.any().optional(),
-            direction: z
-                .enum(["row", "column", "rowReverse", "columnReverse"])
-                .default("row"),
-            justify: z
-                .enum(["start", "end", "center", "between", "around", "evenly"])
-                .default("start"),
-            align: z
-                .enum(["start", "end", "center", "baseline", "stretch"])
-                .default("start"),
-            wrap: z.enum(["wrap", "nowrap", "wrapReverse"]).default("nowrap"),
-            gap: z
-              .preprocess(
-                (val) => (typeof val === 'number' ? String(val) : val),
-                z.enum(["0", "1", "2", "4", "8"]).default("1")
-              )
-              .transform(Number),
-        }),
-        from: "@/components/ui/ui-builder/flexbox",
-        fieldOverrides: commonFieldOverrides()
-    },
-    Grid: {
-        component: Grid,
-        schema: z.object({
-            className: z.string().optional(),
-            children: z.any().optional(),
-            columns: z
-                .enum(["auto", "1", "2", "3", "4", "5", "6", "7", "8"])
-                .default("1"),
-            autoRows: z.enum(["none", "min", "max", "fr"]).default("none"),
-            justify: z
-                .enum(["start", "end", "center", "between", "around", "evenly"])
-                .default("start"),
-            align: z
-                .enum(["start", "end", "center", "baseline", "stretch"])
-                .default("start"),
-            templateRows: z
-                .enum(["none", "1", "2", "3", "4", "5", "6"])
-                .default("none")
-                .transform(val => (val === "none" ? val : Number(val))),
-            gap: z
-              .preprocess(
-                (val) => (typeof val === 'number' ? String(val) : val),
-                z.enum(["0", "1", "2", "4", "8"]).default("0")
-              )
-              .transform(Number),
-        }),
-        from: "@/components/ui/ui-builder/grid",
-        fieldOverrides: commonFieldOverrides()
-    },
-    CodePanel: {
-        component: CodePanel,
-        schema: z.object({
-            className: z.string().optional(),
-        }),
-        from: "@/components/ui/ui-builder/code-panel",
         fieldOverrides: {
-            className:(layer)=> classNameFieldOverrides(layer)
+            ...commonFieldOverrides(),
+            onClick: () => functionPropFieldOverrides('onClick'),
         }
     },
-    Markdown: {
-        component: Markdown,
-        schema: z.object({
-            className: z.string().optional(),
-            children: z.any().optional(),
-        }),
-        from: "@/components/ui/ui-builder/markdown",
-        fieldOverrides: {
-            className:(layer)=> classNameFieldOverrides(layer),
-            children: (layer)=> childrenAsTipTapFieldOverrides(layer)
-        }
-    },
-    Icon: {
-        component: Icon,
-        schema: z.object({
-            className: z.string().optional(),
-            iconName: z.enum([...iconNames]).default("Image"),
-            size: z.enum(["small", "medium", "large"]).default("medium"),
-            color: z
-                .enum([
-                    "accent",
-                    "accentForeground",
-                    "primary",
-                    "primaryForeground",
-                    "secondary",
-                    "secondaryForeground",
-                    "destructive",
-                    "destructiveForeground",
-                    "muted",
-                    "mutedForeground",
-                    "background",
-                    "foreground",
-                ])
-                .optional(),
-            rotate: z.enum(["none", "90", "180", "270"]).default("none"),
-        }),
-        from: "@/components/ui/ui-builder/icon",
-        fieldOverrides: {
-            className:(layer)=> classNameFieldOverrides(layer),
-            iconName: (layer)=> iconNameFieldOverrides(layer)
-        }
-    },
-
-    //Accordion
     Accordion: {
         component: Accordion,
         schema: z.object({
@@ -179,6 +75,7 @@ export const complexComponentDefinitions: ComponentRegistry = {
             children: z.any().optional(),
             type: z.enum(["single", "multiple"]).default("single"),
             collapsible: z.boolean().optional(),
+            onValueChange: z.any().optional(),
         }),
         from: "@/components/ui/accordion",
         defaultChildren: [
@@ -186,9 +83,7 @@ export const complexComponentDefinitions: ComponentRegistry = {
                 id: "acc-item-1",
                 type: "AccordionItem",
                 name: "AccordionItem",
-                props: {
-                    value: "item-1",
-                },
+                props: { value: "item-1" },
                 children: [
                     {
                         id: "acc-trigger-1",
@@ -196,13 +91,7 @@ export const complexComponentDefinitions: ComponentRegistry = {
                         name: "AccordionTrigger",
                         props: {},
                         children: [
-                            {
-                                id: "WEz8Yku",
-                                type: "span",
-                                name: "span",
-                                props: {},
-                                children: "Accordion Item #1",
-                            } satisfies ComponentLayer,
+                            { id: "acc-trigger-1-text", type: "span", name: "span", props: {}, children: "Accordion Item #1" } satisfies ComponentLayer,
                         ],
                     },
                     {
@@ -211,13 +100,7 @@ export const complexComponentDefinitions: ComponentRegistry = {
                         name: "AccordionContent",
                         props: {},
                         children: [
-                            {
-                                id: "acc-content-1-text-1",
-                                type: "span",
-                                name: "span",
-                                props: {},
-                                children: "Accordion Content Text",
-                            } satisfies ComponentLayer,
+                            { id: "acc-content-1-text", type: "span", name: "span", props: {}, children: "Accordion Content Text" } satisfies ComponentLayer,
                         ],
                     },
                 ],
@@ -226,9 +109,7 @@ export const complexComponentDefinitions: ComponentRegistry = {
                 id: "acc-item-2",
                 type: "AccordionItem",
                 name: "AccordionItem",
-                props: {
-                    value: "item-2",
-                },
+                props: { value: "item-2" },
                 children: [
                     {
                         id: "acc-trigger-2",
@@ -236,34 +117,25 @@ export const complexComponentDefinitions: ComponentRegistry = {
                         name: "AccordionTrigger",
                         props: {},
                         children: [
-                            {
-                                id: "acc-trigger-2-text-1",
-                                type: "span",
-                                name: "span",
-                                props: {},
-                                children: "Accordion Item #2",
-                            } satisfies ComponentLayer,
+                            { id: "acc-trigger-2-text", type: "span", name: "span", props: {}, children: "Accordion Item #2" } satisfies ComponentLayer,
                         ],
                     },
                     {
                         id: "acc-content-2",
                         type: "AccordionContent",
-                        name: "AccordionContent (Copy)",
+                        name: "AccordionContent",
                         props: {},
                         children: [
-                            {
-                                id: "acc-content-2-text-1",
-                                type: "span",
-                                name: "span",
-                                props: {},
-                                children: "Accordion Content Text",
-                            } satisfies ComponentLayer,
+                            { id: "acc-content-2-text", type: "span", name: "span", props: {}, children: "Accordion Content Text" } satisfies ComponentLayer,
                         ],
                     },
                 ],
             },
         ],
-        fieldOverrides: commonFieldOverrides()
+        fieldOverrides: {
+            ...commonFieldOverrides(),
+            onValueChange: () => functionPropFieldOverrides('onValueChange'),
+        }
     },
     AccordionItem: {
         component: AccordionItem,
@@ -273,35 +145,24 @@ export const complexComponentDefinitions: ComponentRegistry = {
             value: z.string(),
         }),
         from: "@/components/ui/accordion",
+        childOf: ["Accordion"],
         defaultChildren: [
             {
-                id: "acc-trigger-1",
+                id: "acc-trigger-default",
                 type: "AccordionTrigger",
                 name: "AccordionTrigger",
                 props: {},
                 children: [
-                    {
-                        id: "WEz8Yku",
-                        type: "span",
-                        name: "span",
-                        props: {},
-                        children: "Accordion Item #1",
-                    } satisfies ComponentLayer,
+                    { id: "acc-trigger-default-text", type: "span", name: "span", props: {}, children: "Accordion Item" } satisfies ComponentLayer,
                 ],
             },
             {
-                id: "acc-content-1",
+                id: "acc-content-default",
                 type: "AccordionContent",
                 name: "AccordionContent",
                 props: {},
                 children: [
-                    {
-                        id: "acc-content-1-text-1",
-                        type: "span",
-                        name: "span",
-                        props: {},
-                        children: "Accordion Content Text",
-                    } satisfies ComponentLayer,
+                    { id: "acc-content-default-text", type: "span", name: "span", props: {}, children: "Accordion Content" } satisfies ComponentLayer,
                 ],
             },
         ],
@@ -312,11 +173,14 @@ export const complexComponentDefinitions: ComponentRegistry = {
         schema: z.object({
             className: z.string().optional(),
             children: z.any().optional(),
+            onClick: z.any().optional(),
         }),
         from: "@/components/ui/accordion",
+        childOf: ["AccordionItem"],
         fieldOverrides: {
-            className:(layer)=> classNameFieldOverrides(layer),
-            children: (layer)=> childrenFieldOverrides(layer)
+            className: (layer) => classNameFieldOverrides(layer),
+            children: (layer) => childrenFieldOverrides(layer),
+            onClick: () => functionPropFieldOverrides('onClick'),
         }
     },
     AccordionContent: {
@@ -326,15 +190,15 @@ export const complexComponentDefinitions: ComponentRegistry = {
             children: z.any().optional(),
         }),
         from: "@/components/ui/accordion",
+        childOf: ["AccordionItem"],
         fieldOverrides: commonFieldOverrides()
     },
-
-    //Card
     Card: {
         component: Card,
         schema: z.object({
             className: z.string().optional(),
             children: z.any().optional(),
+            onClick: z.any().optional(),
         }),
         from: '@/components/ui/card',
         defaultChildren: [
@@ -350,13 +214,7 @@ export const complexComponentDefinitions: ComponentRegistry = {
                         name: "CardTitle",
                         props: {},
                         children: [
-                            {
-                                id: "card-title-text",
-                                type: "span",
-                                name: "span",
-                                props: {},
-                                children: "Card Title",
-                            } satisfies ComponentLayer,
+                            { id: "card-title-text", type: "span", name: "span", props: {}, children: "Card Title" } satisfies ComponentLayer,
                         ],
                     },
                     {
@@ -365,13 +223,7 @@ export const complexComponentDefinitions: ComponentRegistry = {
                         name: "CardDescription",
                         props: {},
                         children: [
-                            {
-                                id: "card-description-text",
-                                type: "span",
-                                name: "span",
-                                props: {},
-                                children: "Card Description",
-                            } satisfies ComponentLayer,
+                            { id: "card-description-text", type: "span", name: "span", props: {}, children: "Card Description" } satisfies ComponentLayer,
                         ],
                     },
                 ],
@@ -382,13 +234,7 @@ export const complexComponentDefinitions: ComponentRegistry = {
                 name: "CardContent",
                 props: {},
                 children: [
-                    {
-                        id: "card-content-paragraph",
-                        type: "span",
-                        name: "span",
-                        props: {},
-                        children: "Card Content",
-                    } satisfies ComponentLayer,
+                    { id: "card-content-text", type: "span", name: "span", props: {}, children: "Card Content" } satisfies ComponentLayer,
                 ],
             },
             {
@@ -397,17 +243,14 @@ export const complexComponentDefinitions: ComponentRegistry = {
                 name: "CardFooter",
                 props: {},
                 children: [
-                    {
-                        id: "card-footer-paragraph",
-                        type: "span",
-                        name: "span",
-                        props: {},
-                        children: "Card Footer",
-                    } satisfies ComponentLayer,
+                    { id: "card-footer-text", type: "span", name: "span", props: {}, children: "Card Footer" } satisfies ComponentLayer,
                 ],
             },
         ],
-        fieldOverrides: commonFieldOverrides()
+        fieldOverrides: {
+            ...commonFieldOverrides(),
+            onClick: () => functionPropFieldOverrides('onClick'),
+        }
     },
     CardHeader: {
         component: CardHeader,
@@ -416,6 +259,7 @@ export const complexComponentDefinitions: ComponentRegistry = {
             children: z.any().optional(),
         }),
         from: '@/components/ui/card',
+        childOf: ["Card"],
         fieldOverrides: commonFieldOverrides()
     },
     CardFooter: {
@@ -425,6 +269,7 @@ export const complexComponentDefinitions: ComponentRegistry = {
             children: z.any().optional(),
         }),
         from: '@/components/ui/card',
+        childOf: ["Card"],
         fieldOverrides: commonFieldOverrides()
     },
     CardTitle: {
@@ -434,6 +279,7 @@ export const complexComponentDefinitions: ComponentRegistry = {
             children: z.any().optional(),
         }),
         from: '@/components/ui/card',
+        childOf: ["CardHeader"],
         fieldOverrides: commonFieldOverrides()
     },
     CardDescription: {
@@ -443,6 +289,7 @@ export const complexComponentDefinitions: ComponentRegistry = {
             children: z.any().optional(),
         }),
         from: '@/components/ui/card',
+        childOf: ["CardHeader"],
         fieldOverrides: commonFieldOverrides()
     },
     CardContent: {
@@ -452,6 +299,19 @@ export const complexComponentDefinitions: ComponentRegistry = {
             children: z.any().optional(),
         }),
         from: '@/components/ui/card',
+        childOf: ["Card"],
         fieldOverrides: commonFieldOverrides()
     },
 };
+
+/**
+ * Combined component definitions for the core UI Builder.
+ * Includes custom UI Builder components + essential shadcn components.
+ */
+export const complexComponentDefinitions: ComponentRegistry = {
+    ...customComponentDefinitions,
+    ...essentialShadcnComponents,
+};
+
+// Re-export for convenience
+export { customComponentDefinitions } from '@/lib/ui-builder/registry/custom-component-definitions';

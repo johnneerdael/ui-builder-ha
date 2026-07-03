@@ -24,6 +24,8 @@ import { useEditorStore } from '@/lib/ui-builder/store/editor-store';
 const mockUseLayerStore = useLayerStore as jest.MockedFunction<typeof useLayerStore>;
 const mockUseEditorStore = useEditorStore as jest.MockedFunction<typeof useEditorStore>;
 
+const mockFindLayerById = jest.fn();
+
 describe('AddComponentsPopover', () => {
   const mockAddComponentLayer = jest.fn();
   const mockOnChange = jest.fn();
@@ -60,10 +62,20 @@ describe('AddComponentsPopover', () => {
   beforeEach(() => {
     jest.clearAllMocks();
 
+    // Default mock for findLayerById returns a div layer
+    mockFindLayerById.mockReturnValue({
+      id: 'parent-1',
+      type: 'div',
+      name: 'Parent Div',
+      props: {},
+      children: []
+    });
+
     // Mock LayerStore
     mockUseLayerStore.mockImplementation((selector) => {
       const state = {
         addComponentLayer: mockAddComponentLayer,
+        findLayerById: mockFindLayerById,
       };
       return selector(state as any);
     });
@@ -72,6 +84,8 @@ describe('AddComponentsPopover', () => {
     mockUseEditorStore.mockImplementation((selector) => {
       const state = {
         registry: mockRegistry,
+        blocks: undefined,
+        getFilteredRegistry: jest.fn().mockReturnValue(mockRegistry),
       };
       return selector(state as any);
     });
@@ -346,6 +360,8 @@ describe('AddComponentsPopover', () => {
       mockUseEditorStore.mockImplementation((selector) => {
         const state = {
           registry: {},
+          blocks: undefined,
+          getFilteredRegistry: jest.fn().mockReturnValue({}),
         };
         return selector(state as any);
       });
@@ -380,6 +396,8 @@ describe('AddComponentsPopover', () => {
       mockUseEditorStore.mockImplementation((selector) => {
         const state = {
           registry: singleGroupRegistry,
+          blocks: undefined,
+          getFilteredRegistry: jest.fn().mockReturnValue(singleGroupRegistry),
         };
         return selector(state as any);
       });
@@ -417,9 +435,9 @@ describe('AddComponentsPopover', () => {
 
       // Check for preview containers - these should exist even if lazy loading is happening
       const previewContainers = screen.getAllByRole('generic').filter(el => 
-        el.className.includes('flex-shrink-0') && 
+        el.className.includes('shrink-0') && 
         el.className.includes('w-10') && 
-        el.className.includes('h-8')
+        el.className.includes('h-6')
       );
       
       // Should have at least one preview container for components in the active tab
@@ -468,6 +486,492 @@ describe('AddComponentsPopover', () => {
 
       // Should only be called once due to popover closing
       expect(mockAddComponentLayer).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Blocks Tab', () => {
+    const mockAddLayerDirect = jest.fn();
+    
+    const mockBlocksRegistry = {
+      'login-01': {
+        name: 'login-01',
+        category: 'login',
+        description: 'A simple login form',
+        template: {
+          id: 'login-form',
+          type: 'Card',
+          name: 'Login Form',
+          props: {},
+          children: []
+        }
+      },
+      'sidebar-01': {
+        name: 'sidebar-01',
+        category: 'sidebar',
+        description: 'A basic sidebar layout',
+        template: {
+          id: 'sidebar',
+          type: 'div',
+          name: 'Sidebar',
+          props: {},
+          children: []
+        }
+      },
+      'login-02': {
+        name: 'login-02',
+        category: 'login',
+        description: 'An advanced login form with social login',
+        template: {
+          id: 'login-form-2',
+          type: 'Card',
+          name: 'Login Form 2',
+          props: {},
+          children: []
+        }
+      }
+    };
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      mockFindLayerById.mockReturnValue({
+        id: 'parent-1',
+        type: 'div',
+        name: 'Parent Div',
+        props: {},
+        children: []
+      });
+
+      mockUseLayerStore.mockImplementation((selector) => {
+        const state = {
+          addComponentLayer: mockAddComponentLayer,
+          addLayerDirect: mockAddLayerDirect,
+          findLayerById: mockFindLayerById,
+        };
+        return selector(state as any);
+      });
+
+      mockUseEditorStore.mockImplementation((selector) => {
+        const state = {
+          registry: mockRegistry,
+          blocks: mockBlocksRegistry,
+          getFilteredRegistry: jest.fn().mockReturnValue(mockRegistry),
+        };
+        return selector(state as any);
+      });
+    });
+
+    it('should show Components and Blocks toggle when blocks are provided', async () => {
+      render(
+        <AddComponentsPopover parentLayerId="parent-1">
+          <button>Add Component</button>
+        </AddComponentsPopover>
+      );
+
+      const trigger = screen.getByText('Add Component');
+      fireEvent.click(trigger);
+
+      await waitFor(() => {
+        // The toggle buttons should be in the flex border-b container
+        // Look for the Blocks button specifically since "Components" may also appear in tab names
+        expect(screen.getByText('Blocks')).toBeInTheDocument();
+        // There should be at least one element with text "Components" (the toggle)
+        expect(screen.getAllByText('Components').length).toBeGreaterThanOrEqual(1);
+      });
+    });
+
+    it('should not show toggle when no blocks are provided', async () => {
+      mockUseEditorStore.mockImplementation((selector) => {
+        const state = {
+          registry: mockRegistry,
+          blocks: undefined,
+          getFilteredRegistry: jest.fn().mockReturnValue(mockRegistry),
+        };
+        return selector(state as any);
+      });
+
+      render(
+        <AddComponentsPopover parentLayerId="parent-1">
+          <button>Add Component</button>
+        </AddComponentsPopover>
+      );
+
+      const trigger = screen.getByText('Add Component');
+      fireEvent.click(trigger);
+
+      await waitFor(() => {
+        expect(screen.getByPlaceholderText('Find components')).toBeInTheDocument();
+      });
+
+      // Should not show the toggle buttons
+      expect(screen.queryByRole('button', { name: 'Blocks' })).not.toBeInTheDocument();
+    });
+
+    it('should switch to blocks view when Blocks button is clicked', async () => {
+      render(
+        <AddComponentsPopover parentLayerId="parent-1">
+          <button>Add Component</button>
+        </AddComponentsPopover>
+      );
+
+      const trigger = screen.getByText('Add Component');
+      fireEvent.click(trigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Blocks')).toBeInTheDocument();
+      });
+
+      // Click on Blocks toggle
+      const blocksButton = screen.getByText('Blocks');
+      fireEvent.click(blocksButton);
+
+      await waitFor(() => {
+        expect(screen.getByPlaceholderText('Find blocks')).toBeInTheDocument();
+      });
+    });
+
+    it('should show block categories in blocks view', async () => {
+      render(
+        <AddComponentsPopover parentLayerId="parent-1">
+          <button>Add Component</button>
+        </AddComponentsPopover>
+      );
+
+      const trigger = screen.getByText('Add Component');
+      fireEvent.click(trigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Blocks')).toBeInTheDocument();
+      });
+
+      const blocksButton = screen.getByText('Blocks');
+      fireEvent.click(blocksButton);
+
+      await waitFor(() => {
+        // Should show category tabs
+        expect(screen.getByText('Login')).toBeInTheDocument();
+        expect(screen.getByText('Sidebar')).toBeInTheDocument();
+      });
+    });
+
+    it('should show block items in blocks view', async () => {
+      render(
+        <AddComponentsPopover parentLayerId="parent-1">
+          <button>Add Component</button>
+        </AddComponentsPopover>
+      );
+
+      const trigger = screen.getByText('Add Component');
+      fireEvent.click(trigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Blocks')).toBeInTheDocument();
+      });
+
+      const blocksButton = screen.getByText('Blocks');
+      fireEvent.click(blocksButton);
+
+      await waitFor(() => {
+        // Should show formatted block names
+        expect(screen.getByText('Login 01')).toBeInTheDocument();
+        expect(screen.getByText('Login 02')).toBeInTheDocument();
+      });
+    });
+
+    it('should show block descriptions', async () => {
+      render(
+        <AddComponentsPopover parentLayerId="parent-1">
+          <button>Add Component</button>
+        </AddComponentsPopover>
+      );
+
+      const trigger = screen.getByText('Add Component');
+      fireEvent.click(trigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Blocks')).toBeInTheDocument();
+      });
+
+      const blocksButton = screen.getByText('Blocks');
+      fireEvent.click(blocksButton);
+
+      await waitFor(() => {
+        expect(screen.getByText('A simple login form')).toBeInTheDocument();
+      });
+    });
+
+    it('should call addLayerDirect when block is selected', async () => {
+      render(
+        <AddComponentsPopover parentLayerId="parent-1">
+          <button>Add Component</button>
+        </AddComponentsPopover>
+      );
+
+      const trigger = screen.getByText('Add Component');
+      fireEvent.click(trigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Blocks')).toBeInTheDocument();
+      });
+
+      const blocksButton = screen.getByText('Blocks');
+      fireEvent.click(blocksButton);
+
+      await waitFor(() => {
+        expect(screen.getByText('Login 01')).toBeInTheDocument();
+      });
+
+      const blockItem = screen.getByText('Login 01');
+      fireEvent.click(blockItem);
+
+      expect(mockAddLayerDirect).toHaveBeenCalled();
+      // The call should include a cloned template with a new ID
+      expect(mockAddLayerDirect.mock.calls[0][1]).toBe('parent-1');
+    });
+
+    it('should close popover after block selection', async () => {
+      render(
+        <AddComponentsPopover parentLayerId="parent-1">
+          <button>Add Component</button>
+        </AddComponentsPopover>
+      );
+
+      const trigger = screen.getByText('Add Component');
+      fireEvent.click(trigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Blocks')).toBeInTheDocument();
+      });
+
+      const blocksButton = screen.getByText('Blocks');
+      fireEvent.click(blocksButton);
+
+      await waitFor(() => {
+        expect(screen.getByText('Login 01')).toBeInTheDocument();
+      });
+
+      const blockItem = screen.getByText('Login 01');
+      fireEvent.click(blockItem);
+
+      await waitFor(() => {
+        expect(screen.queryByPlaceholderText('Find blocks')).not.toBeInTheDocument();
+      });
+    });
+
+    it('should display block category tabs in blocks view', async () => {
+      render(
+        <AddComponentsPopover parentLayerId="parent-1">
+          <button>Add Component</button>
+        </AddComponentsPopover>
+      );
+
+      const trigger = screen.getByText('Add Component');
+      fireEvent.click(trigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Blocks')).toBeInTheDocument();
+      });
+
+      const blocksButton = screen.getByText('Blocks');
+      fireEvent.click(blocksButton);
+
+      await waitFor(() => {
+        // Both category tabs should be visible
+        expect(screen.getByText('Login')).toBeInTheDocument();
+        expect(screen.getByText('Sidebar')).toBeInTheDocument();
+      });
+
+      // The sidebar tab should be clickable
+      const sidebarTab = screen.getByRole('tab', { name: /Sidebar/i });
+      expect(sidebarTab).toBeInTheDocument();
+      expect(sidebarTab).toHaveAttribute('aria-controls');
+    });
+
+    it('should switch back to components view when Components button is clicked', async () => {
+      render(
+        <AddComponentsPopover parentLayerId="parent-1">
+          <button>Add Component</button>
+        </AddComponentsPopover>
+      );
+
+      const trigger = screen.getByText('Add Component');
+      fireEvent.click(trigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Blocks')).toBeInTheDocument();
+      });
+
+      // Switch to Blocks
+      const blocksButton = screen.getByText('Blocks');
+      fireEvent.click(blocksButton);
+
+      await waitFor(() => {
+        expect(screen.getByPlaceholderText('Find blocks')).toBeInTheDocument();
+      });
+
+      // Switch back to Components
+      const componentsButton = screen.getByText('Components');
+      fireEvent.click(componentsButton);
+
+      await waitFor(() => {
+        expect(screen.getByPlaceholderText('Find components')).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('childOf Filtering', () => {
+    const registryWithChildOf = {
+      Accordion: {
+        component: () => null,
+        name: 'Accordion',
+        from: '@/components/ui/accordion',
+        schema: { safeParse: jest.fn() }
+      },
+      AccordionItem: {
+        component: () => null,
+        name: 'AccordionItem',
+        from: '@/components/ui/accordion',
+        childOf: ['Accordion'],
+        schema: { safeParse: jest.fn() }
+      },
+      AccordionTrigger: {
+        component: () => null,
+        name: 'AccordionTrigger',
+        from: '@/components/ui/accordion',
+        childOf: ['AccordionItem'],
+        schema: { safeParse: jest.fn() }
+      },
+      Button: {
+        component: () => null,
+        name: 'Button',
+        from: '@/components/ui/button',
+        schema: { safeParse: jest.fn() }
+      },
+      Card: {
+        component: () => null,
+        name: 'Card',
+        from: '@/components/ui/card',
+        schema: { safeParse: jest.fn() }
+      },
+      CardHeader: {
+        component: () => null,
+        name: 'CardHeader',
+        from: '@/components/ui/card',
+        childOf: ['Card'],
+        schema: { safeParse: jest.fn() }
+      },
+    };
+
+    beforeEach(() => {
+      mockUseEditorStore.mockImplementation((selector) => {
+        const state = {
+          registry: registryWithChildOf,
+          blocks: undefined,
+          getFilteredRegistry: jest.fn().mockReturnValue(registryWithChildOf),
+        };
+        return selector(state as any);
+      });
+    });
+
+    it('should show child-only components when parent type matches childOf constraint', async () => {
+      // Parent is an Accordion, so AccordionItem should be visible
+      mockFindLayerById.mockReturnValue({
+        id: 'accordion-1',
+        type: 'Accordion',
+        name: 'Accordion',
+        props: {},
+        children: []
+      });
+
+      render(
+        <AddComponentsPopover parentLayerId="accordion-1">
+          <button>Add Component</button>
+        </AddComponentsPopover>
+      );
+
+      const trigger = screen.getByText('Add Component');
+      fireEvent.click(trigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('AccordionItem')).toBeInTheDocument();
+      });
+    });
+
+    it('should hide child-only components when parent type does not match childOf constraint', async () => {
+      // Parent is a Card, so AccordionItem should NOT be visible
+      mockFindLayerById.mockReturnValue({
+        id: 'card-1',
+        type: 'Card',
+        name: 'Card',
+        props: {},
+        children: []
+      });
+
+      render(
+        <AddComponentsPopover parentLayerId="card-1">
+          <button>Add Component</button>
+        </AddComponentsPopover>
+      );
+
+      const trigger = screen.getByText('Add Component');
+      fireEvent.click(trigger);
+
+      await waitFor(() => {
+        // CardHeader should be visible (childOf: ['Card'])
+        expect(screen.getByText('CardHeader')).toBeInTheDocument();
+      });
+
+      // AccordionItem should NOT be visible (childOf: ['Accordion'])
+      expect(screen.queryByText('AccordionItem')).not.toBeInTheDocument();
+    });
+
+    it('should always show components without childOf constraint', async () => {
+      // Parent is an Accordion
+      mockFindLayerById.mockReturnValue({
+        id: 'accordion-1',
+        type: 'Accordion',
+        name: 'Accordion',
+        props: {},
+        children: []
+      });
+
+      render(
+        <AddComponentsPopover parentLayerId="accordion-1">
+          <button>Add Component</button>
+        </AddComponentsPopover>
+      );
+
+      const trigger = screen.getByText('Add Component');
+      fireEvent.click(trigger);
+
+      await waitFor(() => {
+        // Button has no childOf, should always be visible
+        expect(screen.getByText('Button')).toBeInTheDocument();
+      });
+    });
+
+    it('should show all non-childOf components when parent type is not found', async () => {
+      // Parent layer not found
+      mockFindLayerById.mockReturnValue(undefined);
+
+      render(
+        <AddComponentsPopover parentLayerId="non-existent">
+          <button>Add Component</button>
+        </AddComponentsPopover>
+      );
+
+      const trigger = screen.getByText('Add Component');
+      fireEvent.click(trigger);
+
+      await waitFor(() => {
+        // Components without childOf should be visible
+        expect(screen.getByText('Button')).toBeInTheDocument();
+        expect(screen.getByText('Card')).toBeInTheDocument();
+        expect(screen.getByText('Accordion')).toBeInTheDocument();
+      });
+
+      // Components with childOf should NOT be visible since no parent type
+      expect(screen.queryByText('AccordionItem')).not.toBeInTheDocument();
+      expect(screen.queryByText('CardHeader')).not.toBeInTheDocument();
     });
   });
 });
